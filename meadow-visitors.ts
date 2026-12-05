@@ -456,8 +456,6 @@ export function createVisitors(host: VisitorHost) {
       clearTimer();
       v = null;
     },
-    /** Только для оценки траектории: текущее состояние без копирования. */
-    peek: () => v as Readonly<Flight> | null,
   };
 }
 
