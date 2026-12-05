@@ -38,7 +38,8 @@ export function createNaturalBloom(host: Habitat) {
     clearTimeout(timer);
     if (!host.open() || !host.hasRoom()) return;
     due = Math.max(due, readDeadline());
-    timer = window.setTimeout(bloom, Math.max(0, due - Date.now()));
+    // A deadline past the 24.8-day timer limit (the system clock went back) would fire at once, in a loop.
+    timer = window.setTimeout(bloom, Math.min(BLOOM_INTERVAL_MS, Math.max(0, due - Date.now())));
   }
   function bloom() {
     if (!host.open() || !host.hasRoom()) return;

@@ -1,6 +1,6 @@
 // Natural blooming: flowers open by themselves over real time, without gestures.
 import assert from "node:assert/strict";
-import { COLORS, KEY, THREAD, turns, withMeadow } from "../harness/meadow.mjs";
+import { CLOCK_START, COLORS, KEY, THREAD, turns, withMeadow } from "../harness/meadow.mjs";
 
 const quiet = { [KEY.guests]: '{"bee":false,"butterfly":false}' };
 const MIN = 60_000;
@@ -49,6 +49,19 @@ export default [
     await hide(m, false);
     await m.run(5000);
     assert.equal((await m.garden()).length, 1, "one flower, not all the missed ones");
+  })],
+
+  ["a deadline beyond the timer range (the clock went back) waits without spinning", ctx => withMeadow(ctx, {
+    rows: turns(20), storage: { ...quiet, [KEY.bloom]: String(CLOCK_START + 40 * 24 * 60 * MIN) },
+  }, async m => {
+    await m.bb(key => {
+      window.__reads = 0;
+      const get = Storage.prototype.getItem;
+      Storage.prototype.getItem = function (k) { if (k === key) window.__reads++; return get.call(this, k); };
+    }, KEY.bloom);
+    await m.run(5 * MIN);
+    assert.ok(await m.bb(() => window.__reads) <= 5, "the deadline is checked every few minutes, not every millisecond");
+    assert.deepEqual(await m.garden(), [], "and nothing blooms before it");
   })],
 
   ["Overgrown blooms too, and with reduced motion the flower is simply there", ctx => withMeadow(ctx, {
