@@ -79,6 +79,21 @@ export default [
     assert.equal(await bee(m), undefined);
   })],
 
+  ["a leaving visitor still flies out when the meadow widens under it", ctx => withMeadow(ctx, flowerBed({
+    storage: { [KEY.size]: "full", [KEY.garden]: JSON.stringify([{ at: 0.7, kind: 0 }]) },
+  }), async m => {
+    await predictable(m);
+    await m.run(7000);
+    await settled(m); // on the flower right of the middle: it leaves over the right edge
+    await m.mowButton.click();
+    await m.run(300);
+    await m.page.setViewportSize({ width: 1800, height: 760 });
+    await m.run(25_000); // about 50 px/s once the fright fades
+    await m.forget();
+    await m.run(500);
+    assert.equal(await bee(m), undefined, "the bee is gone past the new edge");
+  })],
+
   ["the butterfly flies through intermediate positions without jumping", ctx => withMeadow(ctx, {
     rows: turns(50), viewport: { width: 400, height: 740 }, storage: { [KEY.size]: "full" },
   }, async m => {

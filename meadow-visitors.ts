@@ -140,6 +140,7 @@ function kickToward(v: Flight, speed: number) {
 
 export function createVisitors(host: VisitorHost) {
   let v: Flight | null = null;
+  let exitRight = false;
   let timer = 0;
   let disposed = false;
   /** Во взрослых «Зарослях» гость крупнее: вместе с ним растут отступы и радиус испуга. */
@@ -277,8 +278,7 @@ export function createVisitors(host: VisitorHost) {
     const { width } = host.bounds();
     v.mode = "leave";
     v.flower = -1;
-    const edge = EDGE * boost();
-    v.tx = v.x < width / 2 ? -edge - 6 : width + edge + 6;
+    exitRight = v.x >= width / 2;
     v.ty = Math.max(2, v.y - 6);
     if (hurry) v.scaredAt = now;
     host.animate();
@@ -359,14 +359,20 @@ export function createVisitors(host: VisitorHost) {
     f.ty = perchY(head);
   }
 
+  const stepDeparture = (f: Flight, gait: Gait, dt: number) => {
+    const { width, height } = host.bounds();
+    const edge = EDGE * tallBoost(height);
+    // Направление выбрано при взлёте, край следует за текущими размерами луга.
+    f.tx = exitRight ? width + edge + 6 : -edge - 6;
+    steer(f, gait, dt);
+    if (f.x < -edge || f.x > width + edge) gone(15_000 + rand(0, 20_000) / beeTempo(host.activity()));
+  };
+
   const stepAir = (f: Flight, now: number, dt: number) => {
+    const gait = gaitOf(f, host.activity(), now);
+    if (f.mode === "leave") return stepDeparture(f, gait, dt);
     if (f.kind === "bee" && f.mode === "land") trackFlower(f);
-    const dist = steer(f, gaitOf(f, host.activity(), now), dt);
-    const { width } = host.bounds();
-    if (f.mode === "leave") {
-      if (Math.abs(f.x - width / 2) > width / 2 + EDGE * boost()) gone(15_000 + rand(0, 20_000) / beeTempo(host.activity()));
-      return;
-    }
+    const dist = steer(f, gait, dt);
     if (f.mode === "land") {
       if (dist < 1.5 && speedOf(f) < 8) sit(f, now); // остаток пути доберёт посадка
       return;
