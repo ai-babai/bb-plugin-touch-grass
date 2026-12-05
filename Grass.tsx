@@ -532,6 +532,7 @@ export function Grass({
         for (const f of flowers) { f.bend = 0; f.vel = 0; f.born = 0; }
         sprout = null;
         mowing.finishImmediately();
+        dandelions.clear();
         press = null;
         pokes.length = 0;
         draw();
