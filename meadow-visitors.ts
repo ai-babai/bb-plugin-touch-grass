@@ -441,10 +441,15 @@ export function createVisitors(host: VisitorHost) {
       }
       queue(2500);
     },
-    /** Включили «уменьшить движение»: гость замирает и потом исчезает. */
+    /** Включили «уменьшить движение»: гость замирает и потом исчезает. Выключили — снова летает до своего отлёта. */
     reducedChanged() {
-      if (v && host.reduced()) settleStill(v);
-      else if (v) host.animate();
+      if (!v) return;
+      if (host.reduced()) {
+        settleStill(v);
+        return;
+      }
+      clearTimer(); // таймер тихого исчезновения: при госте он единственный
+      host.animate();
     },
     dispose() {
       disposed = true;

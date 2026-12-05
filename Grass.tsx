@@ -526,12 +526,12 @@ export function Grass({
 
     const onMotionChange = () => {
       reduced = motionQuery.matches;
+      visitors.reducedChanged();
       if (reduced) {
         for (const b of blades) { b.bend = 0; b.vel = 0; }
         for (const f of flowers) { f.bend = 0; f.vel = 0; f.born = 0; }
         sprout = null;
         mowing.finishImmediately();
-        visitors.reducedChanged();
         press = null;
         pokes.length = 0;
         draw();

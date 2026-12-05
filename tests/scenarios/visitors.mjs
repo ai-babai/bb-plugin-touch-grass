@@ -185,4 +185,16 @@ export default [
     assert.deepEqual(await m.seen([COLORS.mower]), [], "the mower is gone");
     assert.ok((await m.grass([0.69, 0.84]))[0] < before[0] / 2, "and its pass is finished at once");
   })],
+
+  ["turning reduced motion off again lets a resting visitor stay its usual time", ctx => withMeadow(ctx, flowerBed(), async m => {
+    await predictable(m);
+    await m.run(6500);
+    await changeMotion(m, "reduce");
+    await m.run(1000);
+    await changeMotion(m, "no-preference");
+    await m.run(15_000);
+    await m.forget();
+    await m.run(300);
+    assert.ok(await bee(m), "the bee does not vanish on the reduced-motion timer");
+  })],
 ];
