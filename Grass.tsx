@@ -540,13 +540,19 @@ export function Grass({
       }
     };
 
+    // Покос принадлежит треду. При уходе завершаем проход, пока его сад и часы доступны.
+    const pauseMeadow = () => {
+      mowing.finishImmediately();
+      if (frame) cancelAnimationFrame(frame);
+      frame = 0;
+      lastTick = 0;
+      pauseRegrow();
+    };
+
     const onVisibility = () => {
       naturalBloom.check();
       if (document.visibilityState === "hidden") {
-        if (frame) cancelAnimationFrame(frame);
-        frame = 0;
-        lastTick = 0;
-        pauseRegrow();
+        pauseMeadow();
       } else {
         schedule();
       }
@@ -561,7 +567,10 @@ export function Grass({
     clock = createMeadowClock(threadId, minutesRef.current, at => { clockReady = at; announceReady(); });
     announceReady();
 
-    const flushClock = () => clock.flush();
+    const leaveMeadow = () => {
+      pauseMeadow();
+      clock.flush();
+    };
 
     engineRef.current = {
       setGrowth(g: number) {
@@ -598,11 +607,7 @@ export function Grass({
         naturalBloom.check();
         input.reset();
         if (flipped) {
-          // Лицевая сторона скрыта: кадры не нужны.
-          if (frame) cancelAnimationFrame(frame);
-          frame = 0;
-          lastTick = 0;
-          pauseRegrow();
+          pauseMeadow();
         } else {
           schedule();
         }
@@ -631,7 +636,7 @@ export function Grass({
     const resizeObserver = new ResizeObserver(() => resize());
     resizeObserver.observe(host);
     configureCanopy();
-    window.addEventListener("pagehide", flushClock);
+    window.addEventListener("pagehide", leaveMeadow);
     const themeObserver = new MutationObserver(refreshTheme);
     themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["class", "style", "data-theme"] });
     if (document.body) themeObserver.observe(document.body, { attributes: true, attributeFilter: ["class", "style", "data-theme"] });
@@ -648,14 +653,12 @@ export function Grass({
 
     return () => {
       disposed = true;
-      if (frame) cancelAnimationFrame(frame);
-      frame = 0;
+      leaveMeadow();
       engineRef.current = null;
       resizeObserver.disconnect();
       hitArea.dispose();
       canopy?.dispose();
-      flushClock();
-      window.removeEventListener("pagehide", flushClock);
+      window.removeEventListener("pagehide", leaveMeadow);
       themeObserver.disconnect();
       schemeQuery.removeEventListener("change", refreshTheme);
       motionQuery.removeEventListener("change", onMotionChange);

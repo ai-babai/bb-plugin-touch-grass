@@ -1,6 +1,6 @@
 // Mowing with the scythe and with the mower; the mower takes the flower on its way; grass grows back.
 import assert from "node:assert/strict";
-import { COLORS, KEY, THREAD, turns, withMeadow } from "../harness/meadow.mjs";
+import { CLOCK_START, COLORS, KEY, THREAD, turns, withMeadow } from "../harness/meadow.mjs";
 
 const LEFT = [0.24, 0.42], RIGHT = [0.69, 0.84];
 const mature = { rows: turns(50), storage: { [KEY.size]: "full", [KEY.garden]: JSON.stringify([{ at: 0.1, kind: 1 }]) } };
@@ -52,6 +52,20 @@ export default [
     await m.run(300);
     const regrown = await m.grass(LEFT, RIGHT);
     assert.ok(regrown.every((h, i) => Math.abs(h - before[i]) <= 2), `regrown: ${before} -> ${regrown}`);
+  })],
+
+  ["leaving the chat mid-pass finishes the mowing of that chat", ctx => withMeadow(ctx, {
+    ...mature, threads: { [THREAD]: turns(50), thr_other: turns(50) },
+    storage: { ...mature.storage, [KEY.garden]: JSON.stringify([{ at: 0.9, kind: 1 }]) },
+  }, async m => {
+    await m.mowButton.click();
+    await m.run(400);
+    assert.equal((await m.garden()).length, 1, "the mower has not reached the flower yet");
+    await m.bb(() => window.bb.setScope({ kind: "thread", threadId: "thr_other" }));
+    await m.run(100);
+    assert.deepEqual(await m.garden(), [], "the flower ahead of the mower is mowed with the pass");
+    const clock = JSON.parse(await m.storage(KEY.clock));
+    assert.ok(clock.s > CLOCK_START && clock.c.length === 0, `the lawn clock restarts as after a full pass: ${JSON.stringify(clock)}`);
   })],
 
   ["Escape also puts the scythe away when nothing is focused", ctx => withMeadow(ctx, mature, async m => {
