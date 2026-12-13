@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-touch-grass",
-  "version": "0.4.6",
+  "version": "0.4.7",
   "type": "module",
   "engines": {
     "bb": ">=0.50",
@@ -11,11 +11,17 @@
     "name": "Touch Grass",
     "description": "A living meadow in each BB chat. Wildflowers and strawberries grow on their own. Tap a firefly, brush the stems, or mow a path to your messages.",
     "branding": {
-      "icon": "Sprout"
+      "icon": "./icon.svg"
     },
     "server": "./server.ts",
     "app": "./app.tsx",
     "skills": []
+  },
+  "bbMarketplace": {
+    "category": "thread-content",
+    "secondaryCategories": [
+      "themes-and-appearance"
+    ]
   },
   "devDependencies": {
     "@get-bb/plugin-sdk": "0.6.157",
@@ -41,6 +47,14 @@
     "build": "bb plugin build"
   },
   "description": "An interactive meadow for BB chats.",
+  "keywords": [
+    "bb-plugin",
+    "grass",
+    "garden",
+    "game",
+    "fireflies",
+    "touch"
+  ],
   "repository": {
     "type": "git",
     "url": "git+https://github.com/ai-babai/bb-plugin-touch-grass.git"

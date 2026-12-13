@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="5 3 52 52" width="52" height="52">
+  <title>Touch Grass</title>
+  <defs>
+    <radialGradient id="glow">
+      <stop offset="0" stop-opacity="0.9"/>
+      <stop offset="0.45" stop-opacity="0.35"/>
+      <stop offset="1" stop-opacity="0"/>
+    </radialGradient>
+    <mask id="gap" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+      <rect width="64" height="64" fill="#fff"/>
+      <g fill="#000" stroke="#000" stroke-width="2.4" stroke-linejoin="round">
+        <path d="M27 54 C26 42 23 31 17 21 C26 30 31 42 32 54Z"/>
+        <path d="M33 54 C35 40 40 28 47 20 C42 30 38 42 37 54Z"/>
+      </g>
+    </mask>
+    <mask id="gap2" maskUnits="userSpaceOnUse" x="0" y="0" width="64" height="64">
+      <rect width="64" height="64" fill="#fff"/>
+      <path d="M29 54 C30 39 31 25 32 12 C34 25 35 39 35 54Z" fill="#000" stroke="#000" stroke-width="2.4" stroke-linejoin="round"/>
+    </mask>
+  </defs>
+  <g fill="#000">
+    <g mask="url(#gap)">
+      <path d="M30 54 C26 44 19 36 11 32 C20 38 25 46 26 54Z"/>
+      <path d="M35 54 C38 42 45 34 54 30 C46 37 41 45 39 54Z"/>
+    </g>
+    <g mask="url(#gap2)">
+      <path d="M27 54 C26 42 23 31 17 21 C26 30 31 42 32 54Z"/>
+      <path d="M33 54 C35 40 40 28 47 20 C42 30 38 42 37 54Z"/>
+    </g>
+    <path d="M29 54 C30 39 31 25 32 12 C34 25 35 39 35 54Z"/>
+    <circle cx="46" cy="14" r="9" fill="url(#glow)"/>
+    <circle cx="46" cy="14" r="2.8"/>
+  </g>
+</svg>
