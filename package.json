@@ -1,6 +1,6 @@
 {
   "name": "bb-plugin-touch-grass",
-  "version": "0.4.8",
+  "version": "0.4.9",
   "type": "module",
   "engines": {
     "bb": ">=0.50",
@@ -21,6 +21,14 @@
     "category": "thread-content",
     "secondaryCategories": [
       "themes-and-appearance"
+    ],
+    "screenshots": [
+      "./docs/media/market/mower-desktop.webp",
+      "./docs/media/market/mower-lead.webp",
+      "./docs/media/market/all-at-once.webp",
+      "./docs/media/market/meadow.webp",
+      "./docs/media/market/touch.webp",
+      "./docs/media/market/settings.webp"
     ]
   },
   "devDependencies": {
