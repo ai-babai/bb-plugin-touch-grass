@@ -7,7 +7,8 @@ export const ORIGIN = "http://bb.test";
 /** Lawn clock of a thread: one wall-clock growth state shared by Compact, Tall and Overgrown. */
 export const clockKey = threadId => `bb-touch-grass:overgrown:${threadId}`;
 export const KEY = { size: "bb-touch-grass:size", guests: "bb-touch-grass:guests", garden: `bb-touch-grass:garden:${THREAD}`,
-  bloom: `bb-touch-grass:bloom:${THREAD}`, clock: clockKey(THREAD), period: "bb-touch-grass:regrow-minutes" };
+  bloom: `bb-touch-grass:bloom:${THREAD}`, clock: clockKey(THREAD), period: "bb-touch-grass:regrow-minutes",
+  growth: "bb-touch-grass:growth", scope: "bb-touch-grass:scope" };
 /** The next natural flower is due in a day: scenarios about other things keep the bed as seeded. */
 export const NO_BLOOM = () => ({ [KEY.bloom]: String(CLOCK_START + 86_400_000) });
 
@@ -78,10 +79,12 @@ export async function openMeadow(ctx, options = {}) {
   // default, so that visual scenarios see mature grass. `ages` sets it per thread. `age: null`
   // seeds no clock at all — the empty storage of a first use, where growth starts on open.
   // Height never comes from the number of turns.
+  // `panes` lists the threads of a split view (see Meadow.pane). `context` opens one more window of
+  // an already open browser: its storage and clock are shared and stay as they are.
   const { rows = turns(12), threads, scope, size = "compact", background, blockStorage = false, clock = true,
     viewport = { width: 1100, height: 760 }, reducedMotion = "no-preference", colorScheme = "light",
-    hasTouch = false, isMobile = false, deviceScaleFactor = 1, waitFor = "canvas", lang = "ru" } = options;
-  const context = await ctx.browser.newContext({ viewport, reducedMotion, colorScheme, hasTouch, isMobile, deviceScaleFactor });
+    hasTouch = false, isMobile = false, deviceScaleFactor = 1, waitFor = "canvas", lang = "ru", panes } = options;
+  const context = options.context ?? await ctx.browser.newContext({ viewport, reducedMotion, colorScheme, hasTouch, isMobile, deviceScaleFactor });
   context.setDefaultTimeout(5000);
   const page = await context.newPage();
   const meadow = new Meadow(ctx, context, page);
@@ -99,10 +102,10 @@ export async function openMeadow(ctx, options = {}) {
     const minutes = id in ages ? ages[id] : age;
     if (minutes !== null) clocks[clockKey(id)] = clockEntry(minutes);
   }
-  const storage = { ...clocks, ...(size ? { [KEY.size]: size } : {}), ...options.storage };
-  const seed = { threads: threads ?? { [THREAD]: rows }, scope, background, random: options.random };
+  const storage = options.context ? {} : { ...clocks, ...(size ? { [KEY.size]: size } : {}), ...options.storage };
+  const seed = { threads: threads ?? { [THREAD]: rows }, scope, background, panes, random: options.random };
   await page.addInitScript(seedPage, { seed, storage, blockStorage });
-  if (clock) await page.clock.install({ time: new Date(CLOCK_START) });
+  if (clock && !options.context) await page.clock.install({ time: new Date(CLOCK_START) });
   await page.goto(`${ORIGIN}/projects/demo/threads/${THREAD}`);
   if (waitFor === "canvas") await meadow.ready();
   return meadow;
@@ -125,16 +128,24 @@ export async function withMeadow(ctx, options, scenario) {
 export class Meadow {
   constructor(ctx, context, page) {
     Object.assign(this, { ctx, context, page, errors: [], console: [] });
-    this.root = page.locator("[data-bb-plugin=touch-grass] .tg-meadow");
-    this.canvas = this.root.locator("canvas");
-    this.mowButton = page.getByRole("button", { name: /покосить/i });
-    this.scytheButton = page.getByRole("button", { name: /^Коса/ });
-    this.toggle = this.root.locator("button[aria-expanded]"); // settings ⇄ back to the meadow
+    this.watch(page.locator("[data-bb-plugin=touch-grass] .tg-meadow"));
   }
+
+  watch(root) {
+    this.root = root;
+    this.canvas = root.locator("canvas");
+    this.mowButton = root.getByRole("button", { name: /покосить/i });
+    this.scytheButton = root.getByRole("button", { name: /^Коса/ });
+    this.toggle = root.locator("button[aria-expanded]"); // settings ⇄ back to the meadow
+    return this;
+  }
+
+  /** The meadow of one chat in a split view (option `panes`). */
+  pane(threadId) { return Object.create(this).watch(this.page.locator(`[data-pane=${threadId}] .tg-meadow`)); }
 
   async ready(ms = 2000) {
     await this.page.clock.runFor(60);
-    await this.canvas.waitFor({ state: "attached", timeout: 5000 });
+    await this.canvas.first().waitFor({ state: "attached", timeout: 5000 });
     await this.run(ms);
   }
 

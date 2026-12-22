@@ -13,6 +13,8 @@ type Schema = { parse(value: unknown): unknown };
 type Contract = Record<string, { input: Schema; output: Schema }>;
 type Handlers = Record<string, (input: unknown) => Promise<unknown>>;
 export type Seed = { threads?: Record<string, Row[]>; scope?: { kind: string; threadId?: string } };
+/** Thread of one pane in a split view; without it a composer follows setScope. */
+export const PaneThread = React.createContext<string | null>(null);
 
 const wire = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 const later = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
@@ -68,7 +70,8 @@ export function createHost(seed: Seed) {
       scopeWatchers.add(notify);
       return () => scopeWatchers.delete(notify);
     }, () => scope);
-    return { scope: current };
+    const pane = React.useContext(PaneThread);
+    return { scope: pane === null ? current : { kind: "thread", threadId: pane } };
   };
 
   (globalThis as Record<string, unknown>).__bbPluginRuntime = {

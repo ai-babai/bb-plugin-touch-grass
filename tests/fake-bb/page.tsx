@@ -1,6 +1,7 @@
 // Browser entry of the harness: a minimal BB chat column that loads the real plugin
 // entry points (app.tsx front, server.ts RPC) against the fake host runtime.
-import { host } from "./install";
+import { host, panes } from "./install";
+import { PaneThread } from "./host";
 import { createRoot } from "react-dom/client";
 import app from "../../app";
 import activate, { contract } from "../../server";
@@ -23,7 +24,19 @@ function Chat() {
     </>
   );
 }
-createRoot(document.getElementById("banner")!).render(<Chat />);
+/** Split view: several chats of one page, each with its own meadow. */
+function Panes({ threads }: { threads: string[] }) {
+  return (
+    <div style={{ display: "flex", gap: 20 }}>
+      {threads.map(id => (
+        <div key={id} data-pane={id} style={{ flex: 1 }}>
+          <PaneThread.Provider value={id}><Chat /></PaneThread.Provider>
+        </div>
+      ))}
+    </div>
+  );
+}
+createRoot(document.getElementById("banner")!).render(panes ? <Panes threads={panes} /> : <Chat />);
 
 Object.assign(window, {
   bb: { ...host, registered: { customizations: JSON.parse(JSON.stringify(customizations)), rpc: Object.keys(contract) } },
