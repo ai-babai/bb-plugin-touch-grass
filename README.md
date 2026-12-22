@@ -49,6 +49,11 @@ Every meadow starts short. It reaches full height in **40 minutes of real time**
 
 ![In a dark BB chat, Grow now raises the meadow over the messages, then the mower clears it to reveal them](docs/media/overgrown.gif)
 
+Two switches sit under the slider.
+
+- **Growth.** *Gradual* raises the grass over the whole period. *All at once* keeps it at the roots until the countdown ends, then it shoots up in a fraction of a second. In Overgrown it covers the whole chat instead of a third. If the chat was hidden, the jump waits until you return. A cut path stays at its cut height until then.
+- **Meadow.** *One per chat*, or *One for all chats* with the same grass, flowers, cut paths and countdown everywhere. The first time you turn it on, the open chat’s meadow becomes the shared one. The other chats keep their own meadows and show them again when you switch back.
+
 ## What shapes the grass?
 
 | Signal from the current chat | What you see |
@@ -60,7 +65,7 @@ Every meadow starts short. It reaches full height in **40 minutes of real time**
 
 Each thread has its own blade pattern. At the default 40-minute setting, a freshly mown meadow is halfway back to full height after 20 minutes in any size.
 
-The plugin reads BB’s local event log. The server sends the meadow two numbers for cache and tool activity. Flowers are stored per thread in this BB client. Size, regrowth period and visitor preferences apply across chats on this device. Controls use English by default and Russian in a Russian-language BB document.
+The plugin reads BB’s local event log. The server sends the meadow two numbers for cache and tool activity. Flowers are stored per thread, or once for a shared meadow, in this BB client. All settings apply across chats on this device. Controls use English by default and Russian in a Russian-language BB document.
 
 ## Overgrown gallery
 

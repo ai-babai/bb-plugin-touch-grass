@@ -10,7 +10,7 @@ Some flowers grow in small clumps. A yellow dandelion turns into a white seed he
 
 On a phone, hold a finger against the blades, slide sideways and let go. Grass and flower stems bend under your finger and spring back when you let go. Swipe up or down over the meadow to scroll the chat. Pick up the scythe on the left to cut at finger height, or send the mower across the whole strip. Sweep through a flower to cut it individually. The mower clears grass, flowers and strawberry plants together. New plants can return after about two minutes.
 
-Choose **Compact** or **Tall** for a smaller strip. Switching sizes keeps the same countdown and cut paths. Each chat keeps its own flowers, berries and cut paths on this device. The size, regrowth period and visitor settings apply across chats. The plugin uses BB’s local event log and local browser storage.
+Choose **Compact** or **Tall** for a smaller strip. Switching sizes keeps the same countdown and cut paths. Under **Growth**, pick **All at once** to keep the grass at the roots until the countdown ends. Then it shoots up, and in Overgrown it covers the whole chat. Under **Meadow**, pick **One for all chats** to share the same grass, flowers and countdown everywhere. By default each chat keeps its own flowers, berries and cut paths on this device. Settings apply across chats. The plugin uses BB’s local event log and local browser storage.
 
 [Watch the meadow in motion](https://popkov.dev/en/apps/touch-grass/) · [Source and installation](https://github.com/ai-babai/bb-plugin-touch-grass)
 
