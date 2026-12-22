@@ -1,5 +1,6 @@
 import { type CSSProperties, type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { copy } from "./meadow-copy";
+import { MeadowModes } from "./MeadowModes";
 import { ShareButton } from "./ShareButton";
 import { anchorShare, minutesForKey, minutesFromInput, minutesToUnits, REGROW_ANCHORS, REGROW_MIN, REGROW_MAX, SCALE_UNITS } from "./regrow-scale";
 import type { MeadowCardState } from "./useMeadowCard";
@@ -7,7 +8,7 @@ import type { MeadowCardState } from "./useMeadowCard";
 /**
  * Часы луга над перевёрнутой карточкой: нативный range выбирает время
  * отрастания — любую целую минуту на шкале с опорами 5 / 15 / 40 / 90 (regrow-scale),
- * ниже — отдельно — сколько осталось до зрелости.
+ * ниже — как растёт и чей луг (MeadowModes) и отдельно — сколько осталось до зрелости.
  */
 
 function timeLeft(deadline: number, now: number) {
@@ -30,12 +31,14 @@ function useNow(until: number) {
   return now;
 }
 
-function Status({ readyAt, flowerDeadline, now, onGrowNow }: { readyAt: number; flowerDeadline: number; now: number; onGrowNow(): void }) {
+type StatusProps = { label: string; readyAt: number; flowerDeadline: number; now: number; onGrowNow(): void };
+
+function Status({ label, readyAt, flowerDeadline, now, onGrowNow }: StatusProps) {
   return (
     <>
       {now >= readyAt ? <span className="tg-timer-status is-grown" role="timer" aria-live="off">{copy.grown}</span> :
       <span className="tg-timer-status" role="timer" aria-live="off">
-        <span className="tg-timer-status-label">{copy.timeLeft}</span>
+        <span className="tg-timer-status-label">{label}</span>
         <span className="tg-timer-clock">{timeLeft(readyAt, now)}</span>
       </span>}
       {now < Math.max(readyAt, flowerDeadline) && <button type="button" className="tg-grow-now" onClick={onGrowNow}>
@@ -52,7 +55,7 @@ function Status({ readyAt, flowerDeadline, now, onGrowNow }: { readyAt: number; 
 export function MeadowTimer({ ui, onGrowNow }: { ui: MeadowCardState; onGrowNow(): void }) {
   const id = useId();
   const now = useNow(Math.max(ui.readyAt, ui.flowerDeadline));
-  const minutes = ui.regrowMinutes;
+  const { minutes, growth } = ui.prefs;
   const units = minutesToUnits(minutes);
   const dragStart = useRef<number | null>(null);
   const fill = `${(units / SCALE_UNITS) * 100}%`;
@@ -61,7 +64,7 @@ export function MeadowTimer({ ui, onGrowNow }: { ui: MeadowCardState; onGrowNow(
     const next = minutesForKey(event.key, minutes);
     if (next === null) return;
     event.preventDefault();
-    if (next !== minutes) ui.choosePeriod(next);
+    if (next !== minutes) ui.choose("minutes", next);
   };
 
   return (
@@ -93,13 +96,13 @@ export function MeadowTimer({ ui, onGrowNow }: { ui: MeadowCardState; onGrowNow(
           onPointerUp={() => { dragStart.current = null; }}
           onPointerCancel={() => {
             // A vertical swipe scrolls the chat. Undo any track jump from the initial touch.
-            if (dragStart.current !== null && dragStart.current !== minutes) ui.choosePeriod(dragStart.current);
+            if (dragStart.current !== null && dragStart.current !== minutes) ui.choose("minutes", dragStart.current);
             dragStart.current = null;
           }}
           onLostPointerCapture={() => { dragStart.current = null; }}
           onChange={event => {
             const next = minutesFromInput(Number(event.target.value), minutes, dragStart.current !== null);
-            if (next !== minutes) ui.choosePeriod(next);
+            if (next !== minutes) ui.choose("minutes", next);
           }}
         />
         <div className="tg-timer-scale" aria-hidden="true">
@@ -108,9 +111,10 @@ export function MeadowTimer({ ui, onGrowNow }: { ui: MeadowCardState; onGrowNow(
           ))}
         </div>
       </div>
+      <MeadowModes ui={ui} />
       {/* Время до зрелости и действие — отдельной строкой от выбранной длительности. */}
       <div className="tg-timer-foot">
-        <Status readyAt={ui.readyAt} flowerDeadline={ui.flowerDeadline} now={now} onGrowNow={onGrowNow} />
+        <Status label={growth === "sudden" ? copy.leapIn : copy.timeLeft} readyAt={ui.readyAt} flowerDeadline={ui.flowerDeadline} now={now} onGrowNow={onGrowNow} />
       </div>
     </div>
   );

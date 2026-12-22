@@ -34,7 +34,7 @@ type Props = {
 };
 
 function shellClass(ui: MeadowCardState) {
-  return ["tg-meadow", ui.flipped && "is-flipped", ui.scythe && "is-scything", ui.size === "overgrown" && "is-overgrown"]
+  return ["tg-meadow", ui.flipped && "is-flipped", ui.scythe && "is-scything", ui.prefs.size === "overgrown" && "is-overgrown"]
     .filter(Boolean)
     .join(" ");
 }
@@ -54,7 +54,7 @@ export function MeadowCard({ ui, hostRef, canvasRef, box, onMow, onGrowNow }: Pr
       data-no-sidebar-swipe=""
       data-no-secondary-panel-swipe=""
       role="group"
-      aria-label={copy.meadow}
+      aria-label={ui.prefs.scope === "shared" ? copy.everyChat : copy.meadow}
       style={{ "--tg-box": `${box}px` } as CSSProperties}
       onKeyDown={ui.onKeyDown}
     >
@@ -143,10 +143,10 @@ function MeadowSettings({ ui, id }: { ui: MeadowCardState; id: string }) {
         {SIZE_OPTIONS.map(option => (
           <Chip
             key={option.value}
-            pressed={ui.size === option.value}
+            pressed={ui.prefs.size === option.value}
             label={`${copy.size}: ${option.label.toLowerCase()}`}
             title={option.label}
-            onClick={() => ui.chooseSize(option.value)}
+            onClick={() => ui.choose("size", option.value)}
             icon={<SizeIcon size={option.value} />}
             text={option.label}
           />
@@ -157,9 +157,9 @@ function MeadowSettings({ ui, id }: { ui: MeadowCardState; id: string }) {
           <Chip
             key={option.value}
             guest
-            pressed={ui.guests[option.value]}
+            pressed={ui.prefs.guests[option.value]}
             label={option.label}
-            title={`${option.label}: ${ui.guests[option.value] ? copy.visiting : copy.away}`}
+            title={`${option.label}: ${ui.prefs.guests[option.value] ? copy.visiting : copy.away}`}
             onClick={() => ui.toggleGuest(option.value)}
             icon={<span aria-hidden="true">{option.icon}</span>}
             text={option.label}

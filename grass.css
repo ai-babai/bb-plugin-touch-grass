@@ -367,6 +367,63 @@
   -webkit-user-select: none;
   user-select: none;
 }
+/* Как растёт и чей луг: два переключателя рядом, на узкой панели друг под другом. */
+.tg-timer {
+  container-type: inline-size;
+  max-height: max(200px, calc(100dvh - 190px)); /* низкий экран: панель листается, а не уходит за верх */
+  overflow-y: auto;
+}
+.tg-modes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
+  margin-top: 6px;
+}
+.tg-mode { display: grid; gap: 4px; min-width: 0; }
+.tg-mode-caption { color: var(--tg-soft); font-size: 12px; }
+.tg-switch {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px;
+  padding: 2px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--tg-ink) 7%, transparent);
+}
+.tg-option {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-width: 0;
+  min-height: 44px;
+  padding: 2px 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--tg-soft);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.2;
+  text-align: left;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.tg-option svg { flex: 0 0 auto; }
+.tg-option:hover { color: var(--tg-ink); }
+.tg-option:focus-visible { outline: 2px solid var(--ring, var(--tg-accent)); outline-offset: 1px; }
+.tg-option[aria-pressed="true"] {
+  background: var(--background, #fff);
+  color: var(--tg-ink);
+  font-weight: 600;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.16), 0 0 0 1px var(--tg-line);
+}
+.tg-option[aria-pressed="true"] svg { color: var(--tg-accent); }
+@container (max-width: 560px) {
+  .tg-modes { grid-template-columns: minmax(0, 1fr); }
+}
+
 /* Нижняя строка: сколько до зрелости и «Вырастить сейчас». */
 .tg-timer-foot {
   display: flex;
@@ -410,6 +467,7 @@
   .tg-timer .tg-range { height: 32px; }
   .tg-timer .tg-timer-scale { margin-top: -2px; } /* метки на прежнем расстоянии от дорожки */
   .tg-grow-now { flex: 0 0 auto; min-height: 32px; }
+  .tg-option { min-height: 28px; }
   .tg-timer-foot { min-height: 34px; }
 }
 .tg-timer-label {
@@ -576,5 +634,5 @@
   .tg-grow-now { padding: 0 12px; gap: 5px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .tg-range::-webkit-slider-thumb { transition: none; }
+  .tg-range::-webkit-slider-thumb, .tg-option { transition: none; }
 }

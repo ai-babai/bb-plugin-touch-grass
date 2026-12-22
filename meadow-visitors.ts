@@ -14,8 +14,8 @@ export type Point = { x: number; y: number };
 
 /** Что модулю нужно знать о луге. Всё читается лениво, в момент вызова. */
 export type VisitorHost = {
-  /** Ширина и высота полосы и текущая высота травы, px. */
-  bounds(): { width: number; height: number; meadow: number };
+  /** Ширина и высота полосы, высота луга, над которым летают, и травы, стоящей сейчас, px. */
+  bounds(): { width: number; height: number; meadow: number; grass: number };
   /** Головки цветов по индексам; undefined — цветок ещё не нарисован. */
   flowerHeads(): (Point | undefined)[];
   /** Активность инструментов 0..1 или undefined. */
@@ -70,7 +70,8 @@ const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v
 /** Полоса полёта; в высоких «Зарослях» отступы растут с гостем, чтобы крылья не срезались краем. */
 function flightBand(height: number, meadow: number) {
   const k = tallBoost(height);
-  const top = Math.min(8, height * 0.3) * k;
+  // Не выше самого луга: низкая трава во весь чат ждёт срока, и гостям нечего делать над перепиской.
+  const top = Math.max(Math.min(8, height * 0.3) * k, height - meadow * 1.15);
   return { top, bottom: Math.max(top + 2, height - Math.max(4, meadow * 0.45)), side: 12 * k };
 }
 
@@ -210,13 +211,13 @@ export function createVisitors(host: VisitorHost) {
 
   /** Без движения: гость тихо сидит на цветке или траве и через время исчезает. */
   const settleStill = (f: Flight) => {
-    const { width, height, meadow } = host.bounds();
+    const { width, height, grass } = host.bounds();
     f.flower = f.kind === "bee" ? pickFlower(-1) : -1;
     const head = host.flowerHeads()[f.flower];
     f.mode = "sit";
     f.vx = f.vy = 0;
     f.x = head ? head.x : rand(20, Math.max(21, width - 20));
-    f.y = head ? perchY(head) : height - Math.max(5, meadow * 0.8);
+    f.y = head ? perchY(head) : height - Math.max(5, grass * 0.8);
     f.flap = Math.PI / 2.5;
     clearTimer();
     timer = window.setTimeout(() => {
@@ -232,7 +233,7 @@ export function createVisitors(host: VisitorHost) {
   };
 
   const planNext = (f: Flight) => {
-    const { width, height, meadow } = host.bounds();
+    const { width, height, meadow, grass } = host.bounds();
     const band = flightBand(height, meadow);
     if (f.kind === "bee") {
       f.flower = pickFlower(f.flower);
@@ -244,7 +245,7 @@ export function createVisitors(host: VisitorHost) {
       // Бабочка присматривает травинку впереди и садится на неё.
       f.mode = "land";
       f.tx = clamp(f.x + f.face * rand(40, 90), band.side, width - band.side);
-      f.ty = height - Math.max(5, meadow * 0.75);
+      f.ty = height - Math.max(5, grass * 0.75);
       return;
     }
     f.mode = "fly";

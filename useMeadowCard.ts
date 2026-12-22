@@ -1,36 +1,34 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
-import { type Guests, loadGuests, loadSize, loadRegrowMinutes, saveRegrowMinutes, type MeadowSize, saveGuests, saveSize } from "./meadow-prefs";
+import { type Guests, loadPrefs, type MeadowPrefs, PREF_KEYS, savePref } from "./meadow-prefs";
+import { startSharedMeadow, watchStored } from "./meadow-store";
 
 /**
  * Состояние карточки луга: сторона (трава/настройки), режим косы и предпочтения.
  * Настройки открывает и закрывает одна и та же кнопка, поэтому фокус остаётся
  * в той же точке; Esc закрывает настройки, а на траве — снимает режим косы.
+ * Предпочтения общие: выбор в одном открытом луге сразу виден в остальных.
  */
-export function useMeadowCard() {
-  const [size, setSize] = useState<MeadowSize>(loadSize);
-  const [guests, setGuests] = useState<Guests>(loadGuests);
-  const [regrowMinutes, setRegrowMinutes] = useState(loadRegrowMinutes);
+export function useMeadowCard(threadId: string) {
+  const [prefs, setPrefs] = useState(loadPrefs);
+  const { current: owner } = useRef({});
+  useEffect(() => watchStored(PREF_KEYS, owner, () => setPrefs(loadPrefs())), [owner]);
+  const choose = <K extends keyof MeadowPrefs>(name: K, value: MeadowPrefs[K]) => {
+    setPrefs(current => ({ ...current, [name]: value }));
+    savePref(name, value, owner);
+  };
   const [readyAt, setReadyAt] = useState(0);
   const [flowerDeadline, setFlowerDeadline] = useState(0);
-  const choosePeriod = (minutes: number) => {
-    setRegrowMinutes(minutes);
-    saveRegrowMinutes(minutes);
-  };
   const [flipped, setFlipped] = useState(false);
   const [scythe, setScythe] = useState(false);
   const toggleRef = useRef<HTMLButtonElement>(null);
   const scytheRef = useRef<HTMLButtonElement>(null);
 
-  const chooseSize = (next: MeadowSize) => {
-    saveSize(next);
-    setSize(next);
+  const chooseScope = (scope: MeadowPrefs["scope"]) => {
+    if (scope === "shared") startSharedMeadow(threadId);
+    choose("scope", scope);
   };
 
-  const toggleGuest = (kind: keyof Guests) => {
-    const next = { ...guests, [kind]: !guests[kind] };
-    saveGuests(next);
-    setGuests(next);
-  };
+  const toggleGuest = (kind: keyof Guests) => choose("guests", { ...prefs.guests, [kind]: !prefs.guests[kind] });
 
   const toggleSettings = () => {
     setScythe(false); // на обороте косить нечего
@@ -65,8 +63,8 @@ export function useMeadowCard() {
   }, [scythe]);
 
   return {
-    size, chooseSize, guests, toggleGuest,
-    regrowMinutes, choosePeriod, readyAt, setReadyAt, flowerDeadline, setFlowerDeadline,
+    prefs, choose, chooseScope, toggleGuest,
+    readyAt, setReadyAt, flowerDeadline, setFlowerDeadline,
     flipped, toggleSettings, toggleRef,
     scythe, toggleScythe, scytheRef,
     onKeyDown,

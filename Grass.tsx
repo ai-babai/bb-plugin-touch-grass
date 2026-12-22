@@ -1,7 +1,7 @@
 import { createFireflies } from "./fireflies";
 import { createNaturalBloom } from "./meadow-bloom";
 import { type Blade, type Theme, boxHeight, buildBlades, colorFor, meadowHeight } from "./blades";
-import { createFlowerSlots, drawFlower, type Flower, gardenCapacity, loadGarden, ripenBerry, saveGarden } from "./garden";
+import { adoptGarden, createFlowerSlots, drawFlower, type Flower, gardenCapacity, loadGarden, ripenBerry, saveGarden } from "./garden";
 import { STRAWBERRY } from "./strawberry";
 import { createDandelions } from "./dandelion";
 import { advancePlants, brushPlants, leanAway, pressPlants, REACH, tiltFlowers } from "./meadow-physics";
@@ -19,6 +19,7 @@ import { watchChatSpan } from "./meadow-reach";
 import { createFlowerHits } from "./flower-hit";
 import { createHitArea } from "./meadow-hit";
 import { createMeadowClock, type MeadowClock } from "./meadow-clock";
+import { meadowKey, SHARED_MEADOW, watchStored } from "./meadow-store";
 import { anyGrowing, DANDELION, flowersReadyAt, matureFlowers, plantedAt } from "./flower-growth";
 import { createFlowerCanopy } from "./flower-canopy";
 import { MeadowCard } from "./MeadowCard";
@@ -27,15 +28,16 @@ import { useMeadowCard } from "./useMeadowCard";
 /**
  * Полоска травы над полем ввода чата.
  * growth (0..1) отражает число ходов и определяет вместимость клумбы.
- * Рисунок детерминирован по threadId, курсор пригибает стебли без клика.
+ * Рисунок детерминирован по имени луга, курсор пригибает стебли без клика.
  *
  * Мини-игра «Светлячки»: в траве спит светлячок. Если гладить траву над ним,
  * он разгорается, просыпается и улетает, а на его месте распускается цветок.
- * Цветы сохраняются по треду; места на клумбе прибавляется вместе с чатом.
+ * Цветы сохраняются по лугу; места на клумбе прибавляется вместе с чатом.
+ * Луг у каждого чата свой или один на все: тогда имя луга, часы и сад общие, а клумба полная.
  *
  * Посетители: к цветам прилетает пчела, над лугом порхает бабочка; от курсора
  * они отлетают. «Газонокосилка» проезжает полосу, «Косой» косят сами.
- * Высота травы в долях — одни часы треда для всех размеров (meadow-clock): покос,
+ * Высота травы в долях — одни часы луга для всех размеров (meadow-clock): покос,
  * отрастание за выбранный срок, «Вырастить сейчас», время идёт и в фоне. Размер задаёт
  * только максимум и расположение; ходы растят луг Compact/Tall, но не ускоряют отрастание.
  * Разметка и кнопки — MeadowCard, состояние — useMeadowCard, ввод — meadow-input,
@@ -51,7 +53,11 @@ const ROOM_FIREFLY_MS = 15_000; // на клумбе освободилось м
 const CLUMP_KINDS = [1, 2]; // василёк и клевер растут небольшими пучками
 const CLUMP_CHANCE = 0.5;
 
-const SPROUT_MS = 800; // «Вырастить сейчас»: низкая и скошенная трава плавно поднимается
+const SPROUT_MS = 800; // «Вырастить сейчас» и рост разом: низкая и скошенная трава плавно поднимается
+const LEAP_SWAY = 5; // рост разом: выстрелившие стебли качаются
+const COVER = 1.45; // во весь чат: масса травы доходит до верха, а верхушки уходят за край холста
+const BLOOM_SHARE = 0.72; // и цветы раскрываются под верхним краем, а не прячутся за ним
+const LOW_FLIGHT_PX = 90; // пока трава во весь чат ждёт у земли, гости держатся над ней, а не над перепиской
 const REGROW_TICK_MS = 4000; // отрастание идёт минутами: редкая перерисовка вместо кадров
 const FIELD_KINDS = [0, 1, 2, 3]; // ромашка, василёк, клевер, лютик
 const WILD_KINDS = [...FIELD_KINDS, DANDELION, STRAWBERRY];
@@ -85,6 +91,7 @@ type Engine = {
   setFlipped(flipped: boolean): void;
   setScythe(on: boolean): void;
   setMinutes(minutes: number): void;
+  setSudden(sudden: boolean): void;
   growNow(): void;
 };
 
@@ -101,40 +108,36 @@ export function Grass({
   /** Активность вызовов инструментов, 0..1: чаще и бойчее пчёлы. */
   toolActivity?: number;
 }) {
-  const target = Number.isFinite(growth) ? Math.min(1, Math.max(0, growth)) : 0;
+  const ui = useMeadowCard(threadId);
+  const { size, guests, minutes } = ui.prefs;
+  const sudden = ui.prefs.growth === "sudden";
+  const shared = ui.prefs.scope === "shared";
+  const meadowId = shared ? SHARED_MEADOW : threadId;
+  const target = shared ? 1 : unit(growth) ?? 0;
   const lush = unit(cacheReadShare);
   const activity = unit(toolActivity);
-  const ui = useMeadowCard();
-  const { guests, flipped, scythe } = ui;
-  const scale = scaleFor(ui.size);
+  const { flipped, scythe } = ui;
+  const scale = scaleFor(size);
   const hostRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const targetRef = useRef(target);
-  const sizeRef = useRef(ui.size);
-  const minutesRef = useRef(ui.regrowMinutes);
-  minutesRef.current = ui.regrowMinutes;
   const { setReadyAt, setFlowerDeadline } = ui;
-  const metricsRef = useRef({ lush, activity });
   const engineRef = useRef<Engine | null>(null);
-
-  targetRef.current = target;
-  sizeRef.current = ui.size;
-  metricsRef.current = { lush, activity };
+  // Состояние на момент запуска движка: он пересоздаётся при смене луга, в том числе при открытых настройках.
+  const state = { target, size, minutes, sudden, guests, flipped, scythe, lush, activity };
+  const initialRef = useRef(state);
+  initialRef.current = state;
 
   useEffect(() => {
     engineRef.current?.setGrowth(target);
   }, [target]);
 
   useEffect(() => {
-    engineRef.current?.setSize(ui.size);
-  }, [ui.size]);
+    engineRef.current?.setSize(size);
+  }, [size]);
 
   useEffect(() => {
     engineRef.current?.setMetrics(lush, activity);
   }, [lush, activity]);
-
-  const guestsRef = useRef(guests);
-  guestsRef.current = guests;
 
   useEffect(() => {
     engineRef.current?.setGuests(guests);
@@ -149,47 +152,54 @@ export function Grass({
   }, [scythe]);
 
   useEffect(() => {
-    engineRef.current?.setMinutes(ui.regrowMinutes);
-  }, [ui.regrowMinutes]);
+    engineRef.current?.setMinutes(minutes);
+  }, [minutes]);
+
+  useEffect(() => {
+    engineRef.current?.setSudden(sudden);
+  }, [sudden]);
 
   useEffect(() => {
     const host = hostRef.current;
     const canvas = canvasRef.current;
     const ctx = canvas?.getContext("2d");
     if (!host || !canvas || !ctx) return;
+    const initial = initialRef.current;
+    const owner = {}; // подпись записей этого движка в meadow-store
 
     const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
     let reduced = motionQuery.matches;
     let theme: Theme = detectTheme(host);
-    let size = sizeRef.current;
+    let size = initial.size;
+    let sudden = initial.sudden;
     let scale = scaleFor(size);
     let canopy: ReturnType<typeof watchChatSpan> | undefined;
     const hitArea = createHitArea(host.querySelector<HTMLElement>(".tg-hit"), () => draw());
     const updateFlowerHits = createFlowerHits(host);
     let wasCut = false;
-    let lush = metricsRef.current.lush;
-    let activity = metricsRef.current.activity;
-    const fullPx = () => meadowHeight(MATURE, scale); // максимум травы этого размера, px
+    let { lush, activity, guests, flipped, scythe } = initial;
+    /** «Заросли», которые вырастают разом, закрывают весь чат, а не треть. */
+    const coversChat = () => sudden && size === "overgrown";
+    const fullPx = () => meadowHeight(MATURE, scale) * (coversChat() ? COVER : 1); // максимум травы этого размера, px
     let width = 0;
     let height = 0;
     let dpr = 1;
     let blades: Blade[] = [];
-    // Часы луга этого треда — одни на все размеры; создаются ниже, после announceReady.
+    // Часы этого луга — одни на все размеры; создаются ниже, после announceReady.
     let clock: MeadowClock;
     // Прорастание после «Вырастить сейчас»: доли высоты травинок до нажатия (performance-время анимации).
     let sprout: { start: number; from: WeakMap<Blade, number> } | null = null;
-    let turnGrowth = targetRef.current; // история ходов 0..1: только вместимость клумбы
+    let leapAt = Infinity; // когда трава вырастет разом (Date.now); по часам на прошлой отрисовке
+    let turnGrowth = initial.target; // история ходов 0..1: только вместимость клумбы
     let frame = 0;
     let lastTick = 0;
     let disposed = false;
     const pokes: { x: number; y: number; dx: number }[] = []; // в координатах холста
     let press: { x: number; y: number; lean: number } | null = null; // палец на траве
-    let flowers: Flower[] = loadGarden(threadId, host.clientWidth);
+    let flowers: Flower[] = loadGarden(meadowId, host.clientWidth);
+    const keepGarden = () => saveGarden(meadowId, flowers, owner);
     let anyCut = false;
     let regrowTimer = 0;
-    let guests = guestsRef.current;
-    let flipped = false;
-    let scythe = false;
     // Редкая перерисовка, пока что-то растёт само: трава по часам луга и цветы.
     // Пока луг не виден (вкладка скрыта, карточка перевёрнута), таймер стоит; рост считается
     // по часам, поэтому ничего не теряется: кадр возврата рисует актуальный луг и снова ставит таймер.
@@ -203,18 +213,24 @@ export function Grass({
         if (!growing()) announceReady(); // дозрело, пока луг был скрыт
       }
       if (!growing()) return;
-      regrowTimer = window.setInterval(() => {
-        if (document.visibilityState === "hidden") return; // время идёт, рисовать незачем
-        if (!frame) draw();
-        if (growing()) return;
-        window.clearInterval(regrowTimer);
+      // Рост разом случается точно в срок, а не на ближайшем редком тике.
+      regrowTimer = window.setTimeout(() => {
         regrowTimer = 0;
-        announceReady(); // последний цветок созрел
-      }, REGROW_TICK_MS);
+        if (!frame) draw();
+        if (growing()) ensureRegrow();
+        else announceReady(); // последний цветок созрел
+      }, Math.max(0, Math.min(REGROW_TICK_MS, leapAt - Date.now())));
+    };
+    /** Часы сменили ход: рисуем по ним и заново назначаем следующую отрисовку. */
+    const redrawClock = () => {
+      leapAt = clock.leapsAt(Date.now());
+      draw();
+      pauseRegrow();
+      ensureRegrow();
     };
     const pauseRegrow = () => {
       if (!regrowTimer) return;
-      window.clearInterval(regrowTimer);
+      window.clearTimeout(regrowTimer);
       regrowTimer = 0;
       regrowPaused = true;
     };
@@ -243,7 +259,7 @@ export function Grass({
           const i = flowers.indexOf(f);
           if (i >= 0) flowers.splice(i, 1);
         }
-        saveGarden(threadId, flowers);
+        keepGarden();
         naturalBloom.restart();
         announceReady();
         fireflies.queue(ROOM_FIREFLY_MS); // освободилось место на клумбе
@@ -251,15 +267,19 @@ export function Grass({
     });
     // Пчела помнит номер цветка: после среза номера остальных не сдвигаются, пока она на лугу.
     const flowerSlots = createFlowerSlots(() => flowers, () => visitors.present());
-    const dandelions = createDandelions(() => saveGarden(threadId, flowers)); // шарик редеет — сад помнит
+    const dandelions = createDandelions(keepGarden); // шарик редеет — сад помнит
     const visitors = createVisitors({
-      bounds: () => ({ width, height, meadow: fullPx() }),
+      bounds: () => {
+        const full = Math.min(fullPx(), height);
+        const grass = full * meadowShare;
+        return { width, height, grass, meadow: coversChat() ? Math.min(full, Math.max(LOW_FLIGHT_PX, grass)) : full };
+      },
       flowerHeads: () => flowerSlots.heads(),
       activity: () => activity,
       guests: () => guests,
       canArrive: () => document.visibilityState !== "hidden" && !flipped && !mowing.running,
       reduced: () => reduced,
-      pollinate: (i, animate) => { if (ripenBerry(flowerSlots.at(i), animate ? performance.now() : 0)) saveGarden(threadId, flowers); },
+      pollinate: (i, animate) => { if (ripenBerry(flowerSlots.at(i), animate ? performance.now() : 0)) keepGarden(); },
       animate: () => schedule(),
       redraw: () => draw(),
     });
@@ -303,12 +323,12 @@ export function Grass({
         flower.planted = plantedAt(kind, Date.now() - i * (20_000 + Math.random() * 40_000));
         flowers.push(flower);
       }
-      saveGarden(threadId, flowers);
+      keepGarden();
       announceReady();
     };
 
     const naturalBloom = createNaturalBloom({
-      threadId,
+      meadowId,
       hasRoom: () => flowers.length + Number(fireflies.sleeping) < gardenCapacity(turnGrowth),
       open: () => document.visibilityState !== "hidden" && !flipped && !mowing.running && width >= 60,
       spots: () => flowers.map(f => f.at),
@@ -323,7 +343,7 @@ export function Grass({
       const rect = host.getBoundingClientRect();
       const nextDpr = Math.min(window.devicePixelRatio || 1, 2);
       const w = Math.max(0, Math.round(rect.width));
-      scale = canopy ? canopy.reach(rect.bottom) / meadowHeight(1, 1) : scaleFor(size);
+      scale = canopy ? canopy.reach(rect.bottom, coversChat()) / meadowHeight(1, 1) : scaleFor(size);
       const h = boxHeight(MATURE, scale);
       const widthChanged = w !== width || !blades.length;
       if (!widthChanged && h === height && nextDpr === dpr) return;
@@ -336,7 +356,7 @@ export function Grass({
       hitArea.invalidate();
       if (widthChanged) {
         naturalBloom.check();
-        blades = buildBlades(threadId, width, theme, lush);
+        blades = buildBlades(meadowId, width, theme, lush);
         flowerCanopy.relayout();
         fireflies.resize(width);
         if (width >= 60) fireflies.queue(FIRST_FIREFLY_MS);
@@ -347,9 +367,23 @@ export function Grass({
     /** Высоты травинок по часам луга, во всех размерах. true — ещё растут (редкий тик, профиль попаданий). */
     // Рост луга в целом (0..1) по часам, без учёта местных прокосов.
     let meadowShare = 1;
+    /** Дальше трава поднимается от нынешней высоты к часам; без движения — сразу по часам. */
+    const rise = () => {
+      sprout = reduced ? null : { start: performance.now(), from: new WeakMap(blades.map(b => [b, b.grown])) };
+      hitArea.invalidate();
+      schedule();
+    };
+    /** Срок вышел: трава выстреливает, стебли качаются. Если луг был скрыт — при возвращении. */
+    const leap = () => {
+      rise();
+      if (!reduced) for (const b of blades) b.vel += (Math.random() - 0.5) * 2 * LEAP_SWAY * b.pliancy;
+      clock.announce();
+    };
     const applyClock = (full: number) => {
       const deckShare = mowerDeckPx(height) / full;
       const wall = Date.now();
+      if (wall >= leapAt) leap();
+      leapAt = clock.leapsAt(wall);
       const t = sprout ? Math.min(1, (performance.now() - sprout.start) / SPROUT_MS) : 1;
       const eased = 1 - (1 - t) ** 3;
       meadowShare = 0;
@@ -368,8 +402,9 @@ export function Grass({
      */
     const flowerCanopy = createFlowerCanopy();
     const placeFlowers = (full: number, visibleUpTo: number) => {
+      const roof = coversChat() ? height * BLOOM_SHARE : Infinity;
       for (const f of flowers) {
-        f.mass = full * flowerCanopy.at(f, blades, f.at * width, visibleUpTo) * meadowShare;
+        f.mass = Math.min(roof, full * flowerCanopy.at(f, blades, f.at * width, visibleUpTo) * meadowShare);
         f.room = height;
       }
     };
@@ -564,8 +599,11 @@ export function Grass({
       canopy = size === "overgrown" ? watchChatSpan(host, resize) : undefined;
     };
 
-    // Одни часы на тред: формат хранения прежний (ключ bb-touch-grass:overgrown:<threadId>).
-    clock = createMeadowClock(threadId, minutesRef.current, at => { clockReady = at; announceReady(); });
+    // Одни часы на луг: формат хранения прежний (ключ bb-touch-grass:overgrown:<имя луга>).
+    clock = createMeadowClock({
+      meadowId, owner, sudden, minutes: initial.minutes,
+      onReady: at => { clockReady = at; announceReady(); },
+    });
     announceReady();
 
     const leaveMeadow = () => {
@@ -619,20 +657,38 @@ export function Grass({
       },
       growNow() {
         // Без reduced motion низкие участки дорастают за SPROUT_MS; часы сохраняют зрелость сразу.
-        sprout = reduced ? null : { start: performance.now(), from: new WeakMap(blades.map(b => [b, b.grown])) };
+        rise();
         clock.growNow(Date.now());
-        if (matureFlowers(flowers)) saveGarden(threadId, flowers);
+        if (matureFlowers(flowers)) keepGarden();
         announceReady();
-        hitArea.invalidate();
         draw();
-        schedule();
       },
       setMinutes(minutes: number) {
         clock.setMinutes(minutes);
-        draw();
-        ensureRegrow();
+        redrawClock();
+      },
+      setSudden(next: boolean) {
+        if (next === sudden) return;
+        sudden = next;
+        clock.setSudden(next);
+        hitArea.invalidate();
+        resize();
+        redrawClock();
       },
     };
+
+    // Тот же луг изменили в другом месте: соседняя панель, другое окно, общий луг.
+    const unwatch = watchStored([meadowKey("clock", meadowId), meadowKey("garden", meadowId)], owner, key => {
+      if (key === meadowKey("garden", meadowId)) {
+        adoptGarden(flowers, loadGarden(meadowId, width));
+        naturalBloom.check();
+        announceReady();
+      } else {
+        rise();
+        clock.reload();
+      }
+      redrawClock();
+    });
 
     const resizeObserver = new ResizeObserver(() => resize());
     resizeObserver.observe(host);
@@ -665,7 +721,8 @@ export function Grass({
       motionQuery.removeEventListener("change", onMotionChange);
       input.detach();
       document.removeEventListener("visibilitychange", onVisibility);
-      if (regrowTimer) window.clearInterval(regrowTimer);
+      if (regrowTimer) window.clearTimeout(regrowTimer);
+      unwatch();
       visitors.dispose();
       fireflies.dispose();
       naturalBloom.dispose();
@@ -674,7 +731,7 @@ export function Grass({
       pokes.length = 0;
       canvas.width = canvas.height = 0; // освобождаем буфер холста
     };
-  }, [threadId]);
+  }, [meadowId]);
 
   return (
     <MeadowCard ui={ui} hostRef={hostRef} canvasRef={canvasRef} box={boxHeight(MATURE, scale)} onMow={() => engineRef.current?.mow()}

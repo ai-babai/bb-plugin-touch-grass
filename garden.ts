@@ -3,6 +3,7 @@ import { blossomFade, blossomOf, bushShape, drawStrawberryBush, LEAF, STRAWBERRY
 import { DANDELION, flowerAge, flowerStage, seedPhase } from "./flower-growth";
 import { DANDELION_PETAL, drawDandelionHead, drawRosette, puffRadius, rosetteSize, SEEDS } from "./dandelion";
 import { drawTip } from "./flower-bud";
+import { meadowKey, readStored, writeStored } from "./meadow-store";
 
 export const BLOOM_MS = 800;
 /**
@@ -33,10 +34,6 @@ export function gardenCapacity(growth: number) {
   return 3 + Math.round(growth * 9);
 }
 
-function gardenKey(threadId: string) {
-  return `bb-touch-grass:garden:${threadId}`;
-}
-
 /** Сохранённое состояние растения: спелость земляники, дата посадки, оставшиеся пушинки одуванчика. */
 function restoreState(flower: Flower, saved: { ripe?: unknown; planted?: unknown; seeds?: unknown }) {
   const { kind } = flower;
@@ -46,9 +43,9 @@ function restoreState(flower: Flower, saved: { ripe?: unknown; planted?: unknown
   return flower;
 }
 
-export function loadGarden(threadId: string, width: number): Flower[] {
+export function loadGarden(meadowId: string, width: number): Flower[] {
   try {
-    const raw = window.localStorage.getItem(gardenKey(threadId));
+    const raw = readStored(meadowKey("garden", meadowId));
     const list: unknown = raw ? JSON.parse(raw) : [];
     if (!Array.isArray(list)) return [];
     return list.slice(0, gardenCapacity(1)).flatMap(f => {
@@ -65,17 +62,27 @@ export function loadGarden(threadId: string, width: number): Flower[] {
   }
 }
 
-export function saveGarden(threadId: string, flowers: Flower[]) {
-  try {
-    window.localStorage.setItem(gardenKey(threadId), JSON.stringify(flowers.map(f => ({
-      at: f.at, kind: f.kind,
-      ...(f.ripe === undefined ? {} : { ripe: true }),
-      ...(f.planted === undefined ? {} : { planted: Math.round(f.planted) }),
-      ...(f.seeds === undefined ? {} : { seeds: f.seeds }),
-    }))));
-  } catch {
-    // Хранилище недоступно — цветы проживут до закрытия чата.
-  }
+/** owner — кто пишет (meadow-store): остальные открытые места этого луга перечитают сад. */
+export function saveGarden(meadowId: string, flowers: Flower[], owner: object) {
+  writeStored(meadowKey("garden", meadowId), JSON.stringify(flowers.map(f => ({
+    at: f.at, kind: f.kind,
+    ...(f.ripe === undefined ? {} : { ripe: true }),
+    ...(f.planted === undefined ? {} : { planted: Math.round(f.planted) }),
+    ...(f.seeds === undefined ? {} : { seeds: f.seeds }),
+  }))), owner);
+}
+
+/** Сад изменили в другом месте. Знакомые цветы остаются теми же объектами: не дёргаются, пчела не теряет свой. */
+export function adoptGarden(flowers: Flower[], saved: Flower[]) {
+  const next = saved.map(s => {
+    const known = flowers.find(f => f.kind === s.kind && f.at === s.at);
+    if (!known) return s;
+    known.ripe ??= s.ripe;
+    known.planted = s.planted;
+    known.seeds = s.seeds;
+    return known;
+  });
+  flowers.splice(0, flowers.length, ...next);
 }
 
 /** Пчела села на цветок: земляника один раз завязывает ягоду. true — сад изменился. */

@@ -1,9 +1,11 @@
-// Each visible chat gets one deadline. Returning to an overdue meadow adds one plant.
+import { meadowKey, readStored, writeStored } from "./meadow-store";
+
+// Each meadow gets one deadline, wherever it is open. Returning to an overdue meadow adds one plant.
 const FIRST_BLOOM_MS = 15_000;
 const BLOOM_INTERVAL_MS = 120_000;
 
 interface Habitat {
-  threadId: string;
+  meadowId: string;
   open(): boolean;
   hasRoom(): boolean;
   spots(): number[];
@@ -22,14 +24,12 @@ export function openSpot(spots: number[], left: number, right: number) {
 }
 
 export function createNaturalBloom(host: Habitat) {
-  const key = `bb-touch-grass:bloom:${host.threadId}`;
+  const key = meadowKey("bloom", host.meadowId);
   let timer = 0;
-  function readDeadline() {
-    try { return Number(localStorage.getItem(key)) || 0; } catch { return 0; }
-  }
+  const readDeadline = () => Number(readStored(key)) || 0;
   function remember(after: number) {
     const time = Date.now() + after;
-    try { localStorage.setItem(key, String(time)); } catch { /* This chat can still bloom for the session. */ }
+    writeStored(key, String(time));
     return time;
   }
   let due = readDeadline() || remember(host.spots().length ? BLOOM_INTERVAL_MS : FIRST_BLOOM_MS);

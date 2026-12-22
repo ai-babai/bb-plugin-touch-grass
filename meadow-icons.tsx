@@ -67,6 +67,35 @@ export function BackIcon() {
   );
 }
 
+const GROWTH_PATHS = {
+  gradual: "M1.5 11V9M5.2 11V6.8M8.9 11V4.2M12.6 11V1.5", // каждая следующая чуть выше
+  sudden: "M1.5 11V10M5.2 11V10M8.9 11V10M12.6 11V1.5", // долго ничего, потом сразу всё
+} as const;
+
+/** Как растёт трава: лесенкой или одним рывком. */
+export function GrowthIcon({ kind }: { kind: keyof typeof GROWTH_PATHS }) {
+  return (
+    <svg viewBox="0 0 14 12" width="16" height="14" aria-hidden="true">
+      <path d={GROWTH_PATHS[kind]} stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" fill="none" />
+    </svg>
+  );
+}
+
+const SCOPE_PATHS = {
+  chat: { frames: "M1 1h6v10H1zM11 1h6v10h-6z", grass: "M3 10.4V5M5 10.4V6.6M13 10.4V8.4M15 10.4V7.6" }, // два чата, трава разная
+  shared: { frames: "M1 1h16v10H1zM9 1v3", grass: "M3 10.4V6.6M6 10.4V5M9 10.4V6.8M12 10.4V5.2M15 10.4V6.6" }, // одна трава на оба
+} as const;
+
+/** Чей луг: два чата, у каждого своя трава, или одна на всех. */
+export function ScopeIcon({ kind }: { kind: keyof typeof SCOPE_PATHS }) {
+  return (
+    <svg viewBox="0 0 18 12" width="21" height="14" aria-hidden="true">
+      <path d={SCOPE_PATHS[kind].frames} stroke="currentColor" strokeWidth="1" strokeLinejoin="round" fill="none" opacity="0.6" />
+      <path d={SCOPE_PATHS[kind].grass} stroke="currentColor" strokeWidth="1.3" strokeLinecap="round" fill="none" />
+    </svg>
+  );
+}
+
 const SIZE_PATHS = {
   compact: "M2 11V8.5M5 11V7M8 11V8M11 11V9",
   full: "M2 11V4M5 11V1.5M8 11V3M11 11V5",
